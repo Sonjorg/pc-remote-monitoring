@@ -1,0 +1,8 @@
+bin/
+data/
+logs/
+*.log
+*.zip
+*.tar.gz
+windows_exporter*.exe
+prometheus-*/

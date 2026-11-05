@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: windows
+    static_configs:
+      - targets: ["127.0.0.1:9182"]
+        labels:
+          machine: DESKTOP-3CM20JG
+
+  - job_name: hardware
+    static_configs:
+      - targets: ["127.0.0.1:9835"]
+        labels:
+          machine: DESKTOP-3CM20JG
+
+  - job_name: autopoker
+    scheme: https
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["autopoker.net:443"]
+        labels:
+          service: autopoker
