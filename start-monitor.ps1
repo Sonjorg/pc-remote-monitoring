@@ -170,6 +170,12 @@ if (-not $python -or -not (Test-Path $python)) { throw "Fant ikke Python." }
 Write-Line "Starter PC-overvaking"
 Stop-OurListener -Port 9182 -Names @("windows_exporter-0.32.0-amd64")
 Stop-OurListener -Port 9835 -Names @("python", "python3", "pythonw")
+Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like "*hw_exporter.py*" } |
+    ForEach-Object {
+        Write-Line "Stopper python hw_exporter (pid $($_.ProcessId))"
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
 Stop-OurListener -Port 9090 -Names @("prometheus")
 Stop-OurListener -Port 3000 -Names @("grafana-server", "grafana")
 Start-Sleep -Seconds 1

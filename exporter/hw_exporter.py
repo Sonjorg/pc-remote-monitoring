@@ -7,6 +7,11 @@ cachet, så Prometheus ikke venter på nvidia-smi eller PowerShell.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import ipaddress
+import json
+import os
 import subprocess
 import threading
 import time
@@ -44,6 +49,12 @@ HELP = """\
 # TYPE autopoker_http_up gauge
 # HELP autopoker_site_up 1 hvis landing, spillside og spillserver alle svarer.
 # TYPE autopoker_site_up gauge
+# HELP autopoker_site_visitor_last_seen Unix time of the latest autopoker.net page view from one visitor.
+# TYPE autopoker_site_visitor_last_seen gauge
+# HELP autopoker_cloudflare_uniques Unique visitors reported by Cloudflare for one time window.
+# TYPE autopoker_cloudflare_uniques gauge
+# HELP autopoker_cloudflare_up 1 if the latest Cloudflare analytics read succeeded.
+# TYPE autopoker_cloudflare_up gauge
 """
 
 
@@ -181,6 +192,220 @@ def read_thermal() -> list[str]:
     return lines
 
 
+VISITOR_LOG = r"C:\Users\sonde\Desktop\pokerfl\live\nginx-1.28.0\logs\visitors.log"
+VISITOR_STATE = r"C:\Users\sonde\Desktop\systemmonitor\data\site-visitors.json"
+OWNER_IPS = r"C:\Users\sonde\Desktop\systemmonitor\data\owner-ips.txt"
+VISITOR_KEEP_SECONDS = 32 * 24 * 3600
+
+
+def _owner_ips() -> set[str]:
+    path = OWNER_IPS
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        public = ""
+        try:
+            with urllib.request.urlopen("https://api.ipify.org", timeout=4) as response:
+                public = response.read().decode("ascii", "replace").strip()
+            ipaddress.ip_address(public)
+        except Exception:
+            public = ""
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("# One address per line. Visits from these addresses are not counted.\n")
+            if public:
+                handle.write(public + "\n")
+    owners: set[str] = set()
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.split("#", 1)[0].strip()
+                if not line:
+                    continue
+                try:
+                    owners.add(str(ipaddress.ip_address(line)))
+                except ValueError:
+                    continue
+    except OSError:
+        return owners
+    return owners
+
+
+def _ignored_visitor(raw_ip: str, owners: set[str]) -> bool:
+    if not raw_ip or raw_ip == "-":
+        return True
+    try:
+        address = ipaddress.ip_address(raw_ip)
+    except ValueError:
+        return True
+    if (
+        address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_reserved
+        or address.is_multicast
+    ):
+        return True
+    return str(address) in owners
+
+
+def read_site_visitors() -> list[str]:
+    owners = _owner_ips()
+    state: dict[str, object] = {"offset": 0, "salt": "", "seen": {}}
+    try:
+        with open(VISITOR_STATE, encoding="utf-8") as handle:
+            loaded = json.load(handle)
+        if isinstance(loaded, dict):
+            state.update(loaded)
+    except (OSError, json.JSONDecodeError):
+        pass
+    if not isinstance(state.get("salt"), str) or not state["salt"]:
+        state["salt"] = hashlib.sha256(str(time.time()).encode("ascii")).hexdigest()
+    seen = state.get("seen")
+    if not isinstance(seen, dict):
+        seen = {}
+    offset = int(state.get("offset") or 0)
+    try:
+        with open(VISITOR_LOG, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            if offset > size:
+                offset = 0
+            handle.seek(offset)
+            chunk = handle.read()
+            offset = handle.tell()
+    except OSError:
+        chunk = b""
+    now = time.time()
+    salt = str(state["salt"])
+    for raw_line in chunk.decode("utf-8", "replace").splitlines():
+        parts = raw_line.split("|", 3)
+        if len(parts) < 4:
+            continue
+        _when, status, raw_ip, uri = parts
+        if status != "200" or uri not in {"/", "/index.html"}:
+            continue
+        if _ignored_visitor(raw_ip.strip(), owners):
+            continue
+        digest = hashlib.sha256((salt + raw_ip.strip()).encode("utf-8")).hexdigest()[:16]
+        seen[digest] = now
+    seen = {
+        visitor: stamp
+        for visitor, stamp in seen.items()
+        if isinstance(stamp, (int, float)) and now - float(stamp) <= VISITOR_KEEP_SECONDS
+    }
+    try:
+        os.makedirs(os.path.dirname(VISITOR_STATE), exist_ok=True)
+        temporary = VISITOR_STATE + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump({"offset": offset, "salt": salt, "seen": seen}, handle)
+        os.replace(temporary, VISITOR_STATE)
+    except OSError:
+        pass
+    return [
+        f'autopoker_site_visitor_last_seen{{visitor="{visitor}"}} {float(stamp):.0f}'
+        for visitor, stamp in sorted(seen.items())
+    ]
+
+
+CF_TOKEN_FILE = r"C:\Users\sonde\Desktop\systemmonitor\data\cloudflare-analytics.token"
+CF_CERT = os.path.expanduser(r"~\.cloudflared\cert.pem")
+CF_CACHE_SECONDS = 300
+_cf_cache_at = 0.0
+_cf_cache_lines: list[str] = []
+
+
+def _cloudflare_token() -> str:
+    try:
+        text = open(CF_TOKEN_FILE, encoding="utf-8").read()
+    except OSError:
+        return ""
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            return line
+    return ""
+
+
+def _cloudflare_zone() -> str:
+    try:
+        text = open(CF_CERT, encoding="utf-8").read()
+    except OSError:
+        return ""
+    body = "".join(
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.startswith("-----")
+    )
+    pad = "=" * ((4 - len(body) % 4) % 4)
+    try:
+        info = json.loads(base64.b64decode(body + pad))
+    except (json.JSONDecodeError, ValueError):
+        return ""
+    zone = info.get("zoneID") if isinstance(info, dict) else ""
+    return zone if isinstance(zone, str) else ""
+
+
+def _unique_count(payload: dict) -> int | None:
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        return None
+    totals = result.get("totals")
+    if not isinstance(totals, dict):
+        return None
+    uniques = totals.get("uniques")
+    if isinstance(uniques, dict):
+        uniques = uniques.get("all")
+    if isinstance(uniques, (int, float)):
+        return int(uniques)
+    return None
+
+
+def read_cloudflare() -> list[str]:
+    """Cloudflare unique visitors for autopoker.net.
+
+    The tunnel login cannot read analytics. Put a token with Zone Analytics
+    Read in data/cloudflare-analytics.token, one line, no quotes.
+    """
+    global _cf_cache_at, _cf_cache_lines
+    now = time.time()
+    if _cf_cache_lines and now - _cf_cache_at < CF_CACHE_SECONDS:
+        return list(_cf_cache_lines)
+    token = _cloudflare_token()
+    zone = _cloudflare_zone()
+    if not token or not zone:
+        _cf_cache_at = now
+        _cf_cache_lines = ["autopoker_cloudflare_up 0"]
+        return list(_cf_cache_lines)
+    windows = (("24h", 1440), ("7d", 10080), ("14d", 20160), ("30d", 43200))
+    lines: list[str] = []
+    for name, minutes in windows:
+        url = (
+            "https://api.cloudflare.com/client/v4/zones/"
+            f"{zone}/analytics/dashboard?since=-{minutes}&until=0"
+        )
+        request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+        try:
+            with urllib.request.urlopen(request, timeout=12) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except (OSError, json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(payload, dict) or not payload.get("success"):
+            continue
+        count = _unique_count(payload)
+        if count is None:
+            continue
+        lines.append(f'autopoker_cloudflare_uniques{{window="{name}"}} {count}')
+    if lines:
+        lines.append("autopoker_cloudflare_up 1")
+        _cf_cache_lines = lines
+        _cf_cache_at = now
+        return list(lines)
+    if _cf_cache_lines and now - _cf_cache_at < 3600 and "autopoker_cloudflare_up 1" in _cf_cache_lines:
+        return list(_cf_cache_lines)
+    _cf_cache_at = now
+    _cf_cache_lines = ["autopoker_cloudflare_up 0"]
+    return list(_cf_cache_lines)
+
+
 class State:
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -190,10 +415,12 @@ class State:
         gpu = read_gpu()
         thermal = read_thermal()
         site = read_autopoker()
+        visitors = read_site_visitors()
+        cloudflare = read_cloudflare()
         ok = 1 if any(line.startswith("gpu_") for line in gpu) else 0
         payload = (
             HELP
-            + "\n".join(gpu + thermal + site)
+            + "\n".join(gpu + thermal + site + visitors + cloudflare)
             + f"\nhw_exporter_scrape_success {ok}\n"
         )
         with self.lock:

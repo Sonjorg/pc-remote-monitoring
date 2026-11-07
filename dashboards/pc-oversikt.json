@@ -6,7 +6,7 @@
   "editable": true,
   "refresh": "5s",
   "schemaVersion": 39,
-  "version": 4,
+  "version": 6,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "tags": ["pc"],
@@ -43,7 +43,7 @@
       "title": "CPU-temperatur",
       "description": "ACPI-sone TZ00 fra hovedkortet. Den stiger når prosessoren jobber. Dette er ikke temperatur per kjerne.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 1 },
+      "gridPos": { "h": 6, "w": 5, "x": 0, "y": 1 },
       "targets": [
         {
           "refId": "A",
@@ -85,11 +85,58 @@
     },
     {
       "type": "stat",
+      "id": 33,
+      "title": "Kaldeste",
+      "description": "ACPI-sone TZ10, den kaldeste temperaturen hovedkortet rapporterer. Den ligger lengst unna prosessoren og grafikkortet, og er det nærmeste vi kommer temperaturen i rommet. Windows oppdaterer sonen sjelden.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 4, "x": 5, "y": 1 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "cpu_temperature_celsius{zone=\"TZ10\"}",
+          "legendFormat": "Kaldeste",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "min": 0,
+          "max": 40,
+          "noValue": "ingen data",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "blue", "value": null },
+              { "color": "green", "value": 18 },
+              { "color": "yellow", "value": 30 },
+              { "color": "red", "value": 40 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value",
+        "wideLayout": true
+      }
+    },
+    {
+      "type": "stat",
       "id": 2,
       "title": "GPU-temperatur",
       "description": "Kjernetemperatur på GeForce RTX 2080 Ti. Kortet har ingen sensor for minnetemperatur. Gul fra 75 °C, rød fra 84 °C, som er kortets oppgitte måltemperatur.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 1 },
+      "gridPos": { "h": 6, "w": 5, "x": 9, "y": 1 },
       "targets": [
         {
           "refId": "A",
@@ -135,7 +182,7 @@
       "title": "CPU-bruk",
       "description": "Snitt av alle 24 tråder. 100 % betyr at alle kjernene er opptatt.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 1 },
+      "gridPos": { "h": 6, "w": 5, "x": 14, "y": 1 },
       "targets": [
         {
           "refId": "A",
@@ -181,7 +228,7 @@
       "title": "GPU-bruk",
       "description": "Hvor hardt grafikkprosessoren jobber.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 1 },
+      "gridPos": { "h": 6, "w": 5, "x": 19, "y": 1 },
       "targets": [
         {
           "refId": "A",
@@ -610,7 +657,7 @@
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
           "expr": "cpu_temperature_celsius{zone=\"TZ10\"}",
-          "legendFormat": "ACPI TZ10",
+          "legendFormat": "Kaldeste",
           "range": true
         }
       ],
@@ -642,8 +689,8 @@
             "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
           },
           {
-            "matcher": { "id": "byName", "options": "ACPI TZ10" },
-            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#8E8E8E" } }]
+            "matcher": { "id": "byName", "options": "Kaldeste" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "#7EB6FF" } }]
           }
         ]
       },
@@ -1362,11 +1409,183 @@
       }
     },
     {
+      "type": "row",
+      "id": 106,
+      "title": "Autopoker · unike besøk",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 74 }
+    },
+    {
+      "type": "stat",
+      "id": 31,
+      "title": "Unike, 24 timer",
+      "description": "Cloudflare sine unike besøkende på autopoker.net de siste 24 timene. Samme person teller én gang. Samme tall som Unique visitors i Cloudflare, inkludert besøk fra denne PC-en.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 75 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "autopoker_cloudflare_uniques{window=\"24h\"}",
+          "legendFormat": "24 timer",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "ingen data",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "blue", "value": null }]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value",
+        "wideLayout": true
+      }
+    },
+    {
+      "type": "stat",
+      "id": 32,
+      "title": "Unike, 7 dager",
+      "description": "Cloudflare sine unike besøkende på autopoker.net de siste 7 dagene. Samme person teller én gang.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 75 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "autopoker_cloudflare_uniques{window=\"7d\"}",
+          "legendFormat": "7 dager",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "ingen data",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "green", "value": null }]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value",
+        "wideLayout": true
+      }
+    },
+    {
+      "type": "stat",
+      "id": 34,
+      "title": "Unike, 14 dager",
+      "description": "Cloudflare sine unike besøkende på autopoker.net de siste 14 dagene. Samme person teller én gang.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 75 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "autopoker_cloudflare_uniques{window=\"14d\"}",
+          "legendFormat": "14 dager",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "ingen data",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "blue", "value": null }]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value",
+        "wideLayout": true
+      }
+    },
+    {
+      "type": "stat",
+      "id": 35,
+      "title": "Unike, 30 dager",
+      "description": "Cloudflare sine unike besøkende på autopoker.net de siste 30 dagene. Samme person teller én gang. Dette er tallet Cloudflare viser som unique visitors for den perioden.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 75 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "autopoker_cloudflare_uniques{window=\"30d\"}",
+          "legendFormat": "30 dager",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "ingen data",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "green", "value": null }]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "value",
+        "wideLayout": true
+      }
+    },
+    {
       "type": "timeseries",
       "id": 23,
       "title": "Spillere",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 74 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 81 },
       "targets": [
         {
           "refId": "A",
@@ -1424,7 +1643,7 @@
       "title": "Personer som valgte bord",
       "description": "Ulike personer som trykket Join eller et bord i listen den siste timen. Fold, call og bet telles ikke.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 74 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 81 },
       "targets": [
         {
           "refId": "A",
