@@ -4,21 +4,13 @@ Grafana-dashboard for denne PC-en (Intel Core Ultra 7 270K Plus, 32 GB RAM, GeFo
 
 ## Åpne dashboardet
 
-På denne PC-en:
+På denne PC-en skriver `start-monitor.cmd` adressen til dashboardet.
 
-`http://127.0.0.1:3000/d/pc-oversikt`
-
-Fra telefon eller en annen PC på samme Wi-Fi:
-
-`http://192.168.10.171:3000/d/pc-oversikt`
-
-IP-adressen kan endre seg. `start-monitor.cmd` skriver den gjeldende adressen. Visning krever ikke innlogging. For å redigere paneler: `admin` / `admin`.
+Fra telefon eller en annen PC på samme Wi-Fi bruker du den adressen. Den kan endre seg. Visning krever ikke innlogging. For å redigere paneler: `admin` / `admin`.
 
 Ikke videresend port 3000 fra ruteren.
 
-Fra en annen by, med Tailscale innlogget på PC-en og telefonen med samme konto:
-
-`http://100.113.46.25:3000/d/pc-oversikt`
+Fra en annen by, med Tailscale innlogget på PC-en og telefonen med samme konto, bruker du Tailscale-adressen til PC-en. Stien er `/d/pc-oversikt` på port 3000.
 
 ## Start og stopp
 
